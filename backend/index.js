@@ -1,0 +1,82 @@
+const { generateWorkshop } = require('./services/generator');
+const Lesson = require('./models/Lesson');
+const Workshop = require('./models/Workshop');
+
+const express = require('express');
+
+const mongoose = require('mongoose');
+
+const app = express();
+app.use(express.json());
+const PORT = 3000;
+
+// Connect to MongoDB
+mongoose.connect('mongodb://localhost:27017/devlab')
+  .then(() => {
+    console.log('Connected to MongoDB');
+  })
+  .catch((err) => {
+    console.log('MongoDB connection failed:', err.message);
+  });
+
+app.get('/', (req, res) => {
+  res.send('Hello from DevLab backend!');
+});
+app.get('/lessons', async (req, res) => {
+  const lessons = await Lesson.find();
+  res.json(lessons);
+});
+app.post('/lessons', async (req, res) => {
+  const lesson = await Lesson.create(req.body);
+  res.status(201).json(lesson);
+});
+
+// List all workshops (only topic and title, not the full content)
+app.get('/workshops', async (req, res) => {
+  const workshops = await Workshop.find().select('topic title createdAt');
+  res.json(workshops);
+});
+
+// Get one full workshop by its id
+app.get('/workshops/:id', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ error: 'Invalid workshop id' });
+  }
+  const workshop = await Workshop.findById(req.params.id);
+  if (!workshop) {
+    return res.status(404).json({ error: 'Workshop not found' });
+  }
+  res.json(workshop);
+});
+
+// Save a workshop. Data that does not match the schema is rejected with 400.
+app.post('/workshops', async (req, res) => {
+  try {
+    const workshop = await Workshop.create(req.body);
+    res.status(201).json(workshop);
+  } catch (err) {
+    if (err.name === 'ValidationError') {
+      return res.status(400).json({ error: err.message });
+    }
+    throw err;
+  }
+});
+app.post('/workshops/generate', async (req, res) => {
+  const topic = req.body?.topic;
+
+  if (typeof topic !== 'string' || topic.trim() === '') {
+    return res.status(400).json({ error: 'topic is required' });
+  }
+  try {
+    const data = await generateWorkshop(topic.trim());
+    const workshop = await Workshop.create(data);
+    res.status(201).json(workshop);
+  } catch (err) {
+    console.log('Workshop generation failed:', err.message);
+    return res.status(502).json({ error: 'Could not generate the workshop. Please try again.' });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`DevLab backend running on http://localhost:${PORT}`);
+});
