@@ -79,6 +79,11 @@ app.post('/workshops/generate', async (req, res) => {
     const workshop = await Workshop.create({ ...data, topicKey: key });  // 5. save with OUR label
     res.status(201).json(workshop);
   } catch (err) {
+    // Step 2: the cook said the topic is junk -> client mistake -> 400 (not our fault, so not 5xx)
+    if (err.code === 'NOT_A_TOPIC') {
+      console.log('Topic rejected:', err.message);
+      return res.status(400).json({ error: 'This does not look like a real learning topic. Please try another topic.' });
+    }
     console.log('Workshop generation failed:', err.message);
     return res.status(502).json({ error: 'Could not generate the workshop. Please try again.' });
   }
