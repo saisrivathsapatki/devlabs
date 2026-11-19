@@ -51,7 +51,8 @@ const subtopicSchema = new mongoose.Schema({
 // The whole workshop
 const workshopSchema = new mongoose.Schema(
   {
-    topic:     { type: String, required: true }, // what the learner typed
+    topic:     { type: String, required: true }, // topic name written by the AI
+    topicKey:  { type: String },                  // our clean key: trim + lowercase (made by the route)
     title:     { type: String, required: true }, // title written by the AI
     subtopics: { type: [subtopicSchema], default: [] },
   },

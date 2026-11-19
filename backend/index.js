@@ -68,8 +68,15 @@ app.post('/workshops/generate', async (req, res) => {
     return res.status(400).json({ error: 'topic is required' });
   }
   try {
-    const data = await generateWorkshop(topic.trim());
-    const workshop = await Workshop.create(data);
+    const key = topic.trim().toLowerCase();                  // 1. make the key
+
+    const existing = await Workshop.findOne({ topicKey: key });  // 2. look in the fridge
+    if (existing) {
+      return res.status(200).json(existing);                 // 3. found -> old workshop, free
+    }
+
+    const data = await generateWorkshop(key);                // 4. not found -> cook makes it
+    const workshop = await Workshop.create({ ...data, topicKey: key });  // 5. save with OUR label
     res.status(201).json(workshop);
   } catch (err) {
     console.log('Workshop generation failed:', err.message);
