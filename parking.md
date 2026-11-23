@@ -10,3 +10,7 @@ Side questions and ideas that do not block the current step. Deep dive on parkin
 - **Protect the host VM itself.** A thief inside the host VM can open any room's disk file (ext4) directly, with no key. The room key only protects the door.
 1. Pre-install tools in the master disk vs install them from the internet in each room
 2. A firewall on the host VM, so rooms can reach only safe places like package servers and GitHub (an allow-list)
+
+ add one line: "ssh exit code 255 = room unreachable, but a learner's command can also exit 255 → wrongly blamed on us. Later: a separate 'is the room alive?' check."
+
+ 
