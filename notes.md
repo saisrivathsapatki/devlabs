@@ -40,3 +40,19 @@ this is the step where the sandbox service(node program) run the learner cmd in 
 - runCommand only reports, it does not judge: pass/fail is the checker's job (Phase 7).
 - Two exits: the room answered (learner's result, even a failed command) -> `return`, shown to the learner. ssh exit code 255 (room not reachable = our fault) -> `throw`, later the backend sends a 502 "try again". Otherwise a learner with correct work would be marked as failed.
 - Master copy of the code is in the devlabs repo on the laptop (Git); the host VM only runs a copy, because the host VM has no backups.
+
+## Phase 5.2: the HTTP door (DONE 2026-11-25)
+
+#problem 5.2
+Only a person typing on the host VM (`node run.js "whoami"`) can use runCommand. The backend (index.js) is another program (later on another machine) and cannot type on the host VM's keyboard.
+
+#soln 5.2
+- Split into 3 files, one job each: `runCommand.js` = the cook (only the function + `module.exports`), `server.js` = the HTTP door (Express, `POST /run` body `{ "command": "..." }`), `run.js` = my test tool (only for me on the host VM). server.js requires ONLY runCommand.js, because `require` runs the whole file (the test tool would start inside the server).
+- Status codes: empty command -> 400 (the cook throws with the label `err.code = 'BAD_COMMAND'`, same trick as `NOT_A_TOPIC`); room not reachable -> 502 (throw without a label; full reason only in the server terminal); any command that RAN, even `lss` with exitCode 127 -> 200 with `{ output, exitCode }`.
+- Listens on `127.0.0.1:4000` = only programs on the host VM can knock. Tested with curl on the host VM: whoami 200, empty 400, lss 200/127, cable down (`tap0` down) 502.
+
+#why this way
+- One cook, many doors: the cook knows no door, so a new door (health check, later /start, /stop) or a change in the cook (key per room) touches only one file. Same idea as generator.js (service) and index.js (route).
+- A label, not the message text: the message is for humans and can change; the label is a fixed name that programs check.
+- The test tool helps to isolate a problem: if `node run.js "whoami"` works but POST /run fails, the bug is in server.js; if both fail, it is the cook or the room.
+- Not done yet: index.js -> server.js over the network (Phase 6). Next step: 5.3 startSandbox.
