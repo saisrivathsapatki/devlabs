@@ -56,3 +56,19 @@ Only a person typing on the host VM (`node run.js "whoami"`) can use runCommand.
 - A label, not the message text: the message is for humans and can change; the label is a fixed name that programs check.
 - The test tool helps to isolate a problem: if `node run.js "whoami"` works but POST /run fails, the bug is in server.js; if both fail, it is the cook or the room.
 - Not done yet: index.js -> server.js over the network (Phase 6). Next step: 5.3 startSandbox.
+
+## Phase 5.3a: startMVM makes one room automatically (DONE 2026-11-27, commit `43ab1a0`)
+
+#problem 5.3a
+Until now I made every room by hand in tmux (Firecracker in window 0, 4 curl orders in window 1, watch the boot, type the route). When a learner clicks "Start workshop" nobody is on the host VM to type this, and the learner cannot wait minutes.
+
+#soln 5.3a
+- `sandbox/startMVM.js` (a cook, no main) does the hand steps in order: 0 check the door file (is a room already running?), 1 start Firecracker (detached, keeps running after node exits; the room's screen goes to `~/fc/room.log`), 2 the 4 orders through the door file (brain, disk, cable tap0, START; Firecracker answers 204), 3 knock with `runCommand("echo ok")` every 1 s until the room answers, max 30 s, 4 route with `ip route replace` (safe to run twice).
+- Bad day (any step fails): `cleanUp` stops Firecracker + deletes the door file (frees the RAM), the real reason goes to the terminal for me, then `throw` a short message for the caller (same as generator.js).
+- `sandbox/start.js` = my test tool (same idea as run.js). Tested: tap0 missing -> order 3 failed (400) -> cleaned up; good day -> READY in ~2 s (1 knock); run again -> "A room is already running"; `run.js "whoami"` -> root, `ping google.com` 2/2.
+
+#why this way
+- Building setup (tap0, forwarding, NAT) stays OUTSIDE startMVM: it is shared by all rooms and needed once per the host VM boot; `iptables -A` is not idempotent, so running it per room would pile up copies of the same rule.
+- Readiness check = ask the thing itself: Firecracker can only say "running", but our commands go over SSH, so we knock on SSH. Limit in TIME (30 s), not in tries, because one knock can take up to 5 s.
+- Check before taking a shared place (one door file, one tap0, one IP): without it a second start deletes the running room's door file -> an orphan room eating RAM. In 5.5 this becomes "find a free room number" (own door, cable, IP, disk copy per room). No second room try yet: today the room uses the master disk itself, so a retry would fail the same way.
+- Next step: 5.3b, `POST /start` in server.js calls startMVM.
