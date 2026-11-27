@@ -71,7 +71,9 @@ function cleanUp(fc) {
 
 async function startMVM() {
   if (await roomAlreadyRunning()) {
-    throw new Error('A room is already running. Stop it first.');
+    const err = new Error('A room is already running. Stop it first.');
+    err.code = 'NO_FREE_ROOM';   // label for the door: we are busy -> 503
+    throw err;
   }
   fs.rmSync(SOCKET, { force: true });
 
