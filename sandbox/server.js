@@ -5,6 +5,7 @@
 const express = require('express');
 const { runCommand } = require('./runCommand');
 const { startMVM } = require('./startMVM');
+const { stopMVM } = require('./stopMVM');
 
 const app = express();
 app.use(express.json());
@@ -33,6 +34,20 @@ app.post('/start', async (req, res) => {
     }
     // the real reason was already logged inside startMVM
     res.status(502).json({ error: 'Room did not start' });                    // our side failed
+  }
+});
+
+// Phase 5.4: remove a room by its LABEL (never by a pid from the caller)
+app.post('/stop', async (req, res) => {
+  try {
+    const result = await stopMVM(req.body?.room);
+    res.status(200).json(result);                // room is not running now (also if it was already gone)
+  } catch (err) {
+    if (err.code === 'BAD_ROOM') {
+      return res.status(400).json({ error: err.message });   // client's mistake
+    }
+    console.log('Stop failed:', err.message);    // full reason only in the terminal
+    res.status(502).json({ error: 'Room did not stop' });   // our side failed
   }
 });
 

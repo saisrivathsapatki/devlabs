@@ -10,7 +10,8 @@ const http = require('node:http');
 const { runCommand } = require('./runCommand');
 
 const FC_DIR = require('path').join(require('os').homedir(), 'fc');
-const SOCKET = '/tmp/firecracker.socket';
+const ROOM = 'r1';                           // 5.4: still ONE room, so the label is always r1 (numbers in 5.5)
+const SOCKET = `/tmp/fc-${ROOM}.socket`;     // the label lives IN the door file name (single source of truth)
 const ROOM_LOG = FC_DIR + '/room.log';   // the room's screen (serial console) is written here
 const READY_LIMIT_MS = 30000;            // a normal boot takes a few seconds; 30 s = something is broken
 
@@ -132,7 +133,7 @@ async function startMVM() {
       throw new Error('Route failed: ' + route.output);
     }
 
-    return { pid: fc.pid, ip: '172.16.0.2', knocks };
+    return { room: ROOM, knocks };   // the pid stays on the host VM (stopMVM finds it live with pgrep)
   } catch (err) {
     cleanUp(fc);
     console.log('Room start failed:', err.message);   // full reason for YOU, in the terminal
