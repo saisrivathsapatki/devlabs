@@ -72,3 +72,18 @@ Until now I made every room by hand in tmux (Firecracker in window 0, 4 curl ord
 - Readiness check = ask the thing itself: Firecracker can only say "running", but our commands go over SSH, so we knock on SSH. Limit in TIME (30 s), not in tries, because one knock can take up to 5 s.
 - Check before taking a shared place (one door file, one tap0, one IP): without it a second start deletes the running room's door file -> an orphan room eating RAM. In 5.5 this becomes "find a free room number" (own door, cable, IP, disk copy per room). No second room try yet: today the room uses the master disk itself, so a retry would fail the same way.
 - Next step: 5.3b, `POST /start` in server.js calls startMVM.
+
+## Phase 5.4: POST /stop removes a room by its label (DONE 2026-11-28, commit `40d50ef`)
+
+#problem 5.4
+A finished room was never removed by itself: it kept ~256 MB of RAM (the host VM has ~1.5 GB, no swap) and the one door file, so every next `/start` got 503. Stopping by a pid sent by the caller is dangerous: a wrong pid could kill the SSH tunnel (my only way in) or server.js.
+
+#soln 5.4
+- The caller gets and sends only a LABEL (`/start` -> `{ room: "r1" }`); the pid never leaves the host VM. The label lives in the door file name `/tmp/fc-r1.socket`.
+- `sandbox/stopMVM.js` (cook): label must look like `r1` (else BAD_ROOM -> 400) -> `pgrep -a firecracker`, find the line with exactly `--api-sock /tmp/fc-r1.socket` -> polite kill (SIGTERM), re-check every 100 ms, after 3 s force (SIGKILL) -> always delete the door file. Already gone -> kill nothing, delete the leftover, still 200 (idempotent). `POST /stop` in server.js: 200 / 400 / 502. `stop.js` = my test tool.
+- Tested: stop.js (wasRunning true, then false); curl: /start 200, second /start 503, /stop {} 400, /stop r1 200, pgrep empty after stop.
+
+#why this way
+- Option B (label in the door file name, pid read live) over Option A (`rooms.json` on disk): a saved copy can go stale (room crashed, Linux reuses the pid for another program -> /stop kills the wrong one). Reading the running system = single source of truth, nothing to keep in sync, and it survives a server.js restart.
+- MongoDB keeps only `learner -> "r1"` (who owns it), not what is running; a stale DB note is harmless because the host VM finds no room and kills nothing.
+- pid = only for kill/check; IP = for running commands (SSH). Next step: 5.5 many rooms (room numbers r1, r2 ...: own door file, tap, IP, disk copy) + limits.
