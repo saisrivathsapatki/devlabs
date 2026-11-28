@@ -1,15 +1,18 @@
-// Sandbox service: the COOK. Runs one command inside the room via SSH.
+// Sandbox service: the COOK. Runs one command inside ONE room via SSH.
 // Runs on the host VM (copy in ~/sandbox). Master copy lives here in the devlabs repo.
-// No main() here: this file is only required by the doors (run.js, server.js).
+// Phase 5.5: the caller says WHICH room ("r2"); the IP is worked out from the number.
+// No main() here: this file is only required by the doors (run.js, server.js) and by startMVM.
 
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
+const { roomInfo, parseRoom } = require('./rooms');
 const run = promisify(execFile);
 
 const KEY = require('path').join(require('os').homedir(), 'fc', 'ubuntu-24.04.id_rsa');
-const ROOM_IP = '172.16.0.2';
 
-async function runCommand(command) {
+async function runCommand(room, command) {
+  const n = parseRoom(room);   // bad label -> throws BAD_ROOM (400)
+
   // fail fast: an empty note never goes to the room
   if (typeof command !== 'string' || command.trim() === '') {
     const err = new Error('command is required');
@@ -17,13 +20,26 @@ async function runCommand(command) {
     throw err;
   }
 
-  const args = ['-i', KEY, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', `root@${ROOM_IP}`, command];
+  const { roomIp } = roomInfo(n);   // r2 -> 172.16.0.6
+  // StrictHostKeyChecking=no + UserKnownHostsFile=/dev/null: no "known machines" notebook for rooms.
+  // BatchMode cannot answer "yes" for a new room IP, and the same IP is a fresh room every time.
+  // Safe here: the cables are private inside the host VM (no stranger can pretend to be a room).
+  const args = [
+    '-i', KEY,
+    '-o', 'BatchMode=yes',
+    '-o', 'ConnectTimeout=5',
+    '-o', 'StrictHostKeyChecking=no',
+    '-o', 'UserKnownHostsFile=/dev/null',
+    '-o', 'LogLevel=ERROR',   // hide the "Permanently added ..." warning on every command
+    `root@${roomIp}`,
+    command,
+  ];
 
   try {
     const result = await run('ssh', args);
     return { output: result.stdout, exitCode: 0 };
   } catch (err) {
-    // A: ssh itself failed (room down / not reachable) -> our fault -> throw
+    // A: ssh itself failed (room down / not reachable / not started) -> our side -> throw
     if (err.code === 255) {
       throw new Error('Sandbox not reachable: ' + err.stderr.trim());
     }
