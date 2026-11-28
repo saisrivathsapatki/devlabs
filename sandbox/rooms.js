@@ -61,15 +61,37 @@ async function findRoomPid(room) {
   return null;
 }
 
-// Check-in desk: the first number of r1..r4 with no room running.
-// NOT safe yet when two /start come at the same moment (race condition, PARKED: "reserved" sign).
-async function pickFreeRoom() {
-  for (let n = 1; n <= MAX_ROOMS; n++) {
-    if ((await findRoomPid(`r${n}`)) === null) return n;
-  }
-  const err = new Error(`All ${MAX_ROOMS} rooms are in use`);
-  err.code = 'NO_FREE_ROOM';   // label for the door: we are full -> 503
-  throw err;
+// The "reserved" signs: rooms that a /start has taken but that pgrep cannot see yet
+// (Firecracker not started yet). Lives in memory only: tiny, and gone when the program ends.
+const reserved = new Set();
+
+// The line at the desk (a LOCK): each pickFreeRoom waits until the one before it has
+// finished its "look + write sign". Only this short part waits, NOT the whole room start.
+let deskLine = Promise.resolve();
+
+// Check-in desk: the first number of r1..r4 with no sign AND no room running -> put the sign up.
+// Look + write sign happen as ONE step (atomic), so two /start can never take the same number.
+function pickFreeRoom() {
+  const myTurn = deskLine.then(async () => {
+    for (let n = 1; n <= MAX_ROOMS; n++) {
+      if (reserved.has(n)) continue;                      // someone is preparing this room
+      if ((await findRoomPid(`r${n}`)) === null) {        // nothing running there
+        reserved.add(n);                                  // put the sign up BEFORE leaving the desk
+        return n;
+      }
+    }
+    const err = new Error(`All ${MAX_ROOMS} rooms are in use`);
+    err.code = 'NO_FREE_ROOM';   // label for the door: we are full -> 503
+    throw err;
+  });
+  deskLine = myTurn.catch(() => {});   // the next one waits for my turn, even if mine failed
+  return myTurn;
 }
 
-module.exports = { MAX_ROOMS, MASTER_DISK, roomInfo, parseRoom, findRoomPid, pickFreeRoom };
+// Take the sign down. Call it on EVERY end of a start (READY or any failure) -> `finally`.
+// After READY pgrep sees the room; after a failure the number is free again.
+function releaseRoom(n) {
+  reserved.delete(n);
+}
+
+module.exports = { MAX_ROOMS, MASTER_DISK, roomInfo, parseRoom, findRoomPid, pickFreeRoom, releaseRoom };

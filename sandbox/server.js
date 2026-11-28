@@ -6,7 +6,7 @@ const express = require('express');
 const { runCommand } = require('./runCommand');
 const { startMVM } = require('./startMVM');
 const { stopMVM } = require('./stopMVM');
-const { pickFreeRoom } = require('./rooms');
+const { pickFreeRoom, releaseRoom } = require('./rooms');
 
 const app = express();
 app.use(express.json());
@@ -27,9 +27,10 @@ app.post('/run', async (req, res) => {
 
 // CHECK-IN: pick the first free number, make that room, give back its label
 app.post('/start', async (req, res) => {
+  let n = null;                                  // stays null if no number was taken
   try {
-    const n = await pickFreeRoom();              // r1..r4 all running -> NO_FREE_ROOM
-    const room = await startMVM(n);
+    n = await pickFreeRoom();                    // look + sign "reserved: rN" (one at a time); full -> NO_FREE_ROOM
+    const room = await startMVM(n);              // the long part: runs in parallel with other starts
     res.status(200).json(room);                  // room is READY: { room: "r2", knocks }
   } catch (err) {
     if (err.code === 'NO_FREE_ROOM') {
@@ -37,6 +38,8 @@ app.post('/start', async (req, res) => {
     }
     if (err.message !== 'Room did not start') console.log('Start failed:', err.message);
     res.status(502).json({ error: 'Room did not start' });                    // our side failed
+  } finally {
+    if (n !== null) releaseRoom(n);              // EVERY end (READY or any failure): sign down, no leak
   }
 });
 

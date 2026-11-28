@@ -15,9 +15,19 @@ const run = promisify(execFile);
 
 const FC_DIR = require('path').join(require('os').homedir(), 'fc');
 const READY_LIMIT_MS = 30000;            // a normal boot takes a few seconds; 30 s = something is broken
+const START_LIMIT_MS = 60000;            // the WHOLE start (steps 1-5). Bigger than the knock's 30 s.
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// The timeout: a "timer that fails". After ms it throws, unless cancel() was called first.
+function giveUpAfter(ms) {
+  let timer;
+  const promise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Start took longer than ${ms / 1000} s (a step hung)`)), ms);
+  });
+  return { promise, cancel: () => clearTimeout(timer) };
 }
 
 // One HTTP request to Firecracker through the room's socket file (same as curl --unix-socket)
@@ -73,11 +83,20 @@ async function startMVM(n) {
   fs.rmSync(info.socket, { force: true });   // leftover door file of a crashed room
 
   let fc = null;
-  try {
+  let gaveUp = false;   // true after the timeout fired: the steps below must stop, not go on
+
+  // a hung step may "wake up" after we gave up -> it must not go on (e.g. spawn a new Firecracker)
+  function stillWanted() {
+    if (gaveUp) throw new Error('given up');
+  }
+
+  // Steps 1-5 (the real work). Raced against the 60 s timer below.
+  async function prepare() {
     // Step 1: this room's OWN disk = a fresh copy of the master (the master is never touched).
     // --sparse=always: only the used part takes real space (~350 MB, not the full 1 GB).
     // async (await run) = other requests (/run for other rooms) are not blocked while copying.
     await run('cp', ['--sparse=always', MASTER_DISK, info.disk]);
+    stillWanted();
 
     // Step 2: start Firecracker. detached + unref = it keeps running after node exits.
     const log = fs.openSync(info.log, 'w');
@@ -114,6 +133,7 @@ async function startMVM(n) {
     const deadline = Date.now() + READY_LIMIT_MS;
     let knocks = 0;
     while (true) {
+      stillWanted();
       knocks++;
       try {
         const r = await runCommand(info.room, 'echo ok');
@@ -128,16 +148,26 @@ async function startMVM(n) {
     }
 
     // Step 5: route inside the room -> the host VM's end of THIS room's cable
+    stillWanted();
     const route = await runCommand(info.room, `ip route replace default via ${info.hostIp} dev eth0`);
     if (route.exitCode !== 0) {
       throw new Error('Route failed: ' + route.output);
     }
 
     return { room: info.room, knocks };   // the pid stays on the host VM (stopMVM finds it live with pgrep)
+  }
+
+  // Whichever ends first wins: the work (READY or a normal error, at once) or the 60 s timer (a HANG).
+  const limit = giveUpAfter(START_LIMIT_MS);
+  try {
+    return await Promise.race([prepare(), limit.promise]);
   } catch (err) {
-    cleanUp(fc, info);
+    gaveUp = true;                                                 // tell a hung step to stop if it wakes up
+    cleanUp(fc, info);                                             // kill the (maybe stuck) Firecracker, delete files
     console.log(`Room ${info.room} start failed:`, err.message);   // full reason for YOU, in the terminal
     throw new Error('Room did not start');                         // short message for the caller
+  } finally {
+    limit.cancel();                                                // READY in time -> switch the timer off
   }
 }
 
