@@ -20,6 +20,9 @@ app.post('/run', async (req, res) => {
     if (err.code === 'BAD_ROOM' || err.code === 'BAD_COMMAND') {
       return res.status(400).json({ error: err.message });   // client's mistake
     }
+    if (err.code === 'NO_ROOM') {
+      return res.status(404).json({ error: err.message, code: 'NO_ROOM' }); // room gone: do not retry
+    }
     console.log('Run failed:', err.message);    // full reason only in the terminal
     res.status(502).json({ error: 'Sandbox not reachable' }); // our side failed
   }

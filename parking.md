@@ -25,3 +25,6 @@ Side questions and ideas that do not block the current step. Deep dive on parkin
      3. **The sandbox service** checks on the host VM, no cable needed: Firecracker process alive? (no -> room dead -> new room) tap0 up? (no -> put it up) both yes -> room stuck -> restart it.
    - Alternatives: ELK (heavier Loki), Prometheus (numbers, not logs) + Grafana, Firecracker's own log/metrics files on the host VM, **vsock** (a second channel host <-> room that does not use the network).
 "One room per practical or per workshop session?"
+
+1. New room IPs → "Host key verification failed" → fixed (no known_hosts for rooms)
+2. Ctrl+C during a start → orphan room → PARK IT (write it in parking.md if you haven't yet)

@@ -5,7 +5,7 @@
 
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { roomInfo, parseRoom } = require('./rooms');
+const { roomInfo, parseRoom, findRoomPid } = require('./rooms');
 const run = promisify(execFile);
 
 const KEY = require('path').join(require('os').homedir(), 'fc', 'ubuntu-24.04.id_rsa');
@@ -17,6 +17,14 @@ async function runCommand(room, command) {
   if (typeof command !== 'string' || command.trim() === '') {
     const err = new Error('command is required');
     err.code = 'BAD_COMMAND';   // label for the door: client mistake -> 400
+    throw err;
+  }
+
+  // Is the room alive at all? Ask the process table (single source of truth), BEFORE ssh.
+  // Room gone (stopped, crashed, kernel panic) -> say so at once, no 5 s ssh wait.
+  if ((await findRoomPid(`r${n}`)) === null) {
+    const err = new Error(`Room r${n} is not running`);
+    err.code = 'NO_ROOM';       // label for the door: thing asked for does not exist -> 404
     throw err;
   }
 
