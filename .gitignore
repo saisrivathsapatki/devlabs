@@ -1,0 +1,6 @@
+# Private project notes (personal + server details), never public
+CLAUDE.md
+
+# Secrets and installed packages
+.env
+node_modules/
