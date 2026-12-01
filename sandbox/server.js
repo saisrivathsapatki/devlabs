@@ -14,11 +14,13 @@ const GRACE_MS = 10000;   // a room READY less than 10 s ago may not be saved in
 const app = express();
 app.use(express.json());
 
-// ROOM SERVICE: run one command in the caller's room.  body { room: "r2", command: "ls" }
+// ROOM SERVICE: run one command in the caller's room.
+// body { room: "r2", command: "ls", kind: "check" | "learner" }   (kind missing/unknown -> learner)
+// kind picks the time limit (check 10 s, learner 300 s); the numbers live in runCommand.js, not in the caller.
 app.post('/run', async (req, res) => {
   try {
-    const result = await runCommand(req.body?.room, req.body?.command);
-    res.status(200).json(result);               // the command ran (any exitCode)
+    const result = await runCommand(req.body?.room, req.body?.command, req.body?.kind);
+    res.status(200).json(result);               // the command ran (any exitCode, also timedOut: true)
   } catch (err) {
     if (err.code === 'BAD_ROOM' || err.code === 'BAD_COMMAND') {
       return res.status(400).json({ error: err.message });   // client's mistake

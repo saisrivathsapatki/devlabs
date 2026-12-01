@@ -138,7 +138,7 @@ async function startMVM(n) {
       stillWanted();
       knocks++;
       try {
-        const r = await runCommand(info.room, 'echo ok');
+        const r = await runCommand(info.room, 'echo ok', 'check');   // our own short command -> 10 s limit
         if (r.exitCode === 0) break;          // answered -> READY
       } catch {
         // not reachable yet -> room still booting
@@ -151,7 +151,7 @@ async function startMVM(n) {
 
     // Step 5: route inside the room -> the host VM's end of THIS room's cable
     stillWanted();
-    const route = await runCommand(info.room, `ip route replace default via ${info.hostIp} dev eth0`);
+    const route = await runCommand(info.room, `ip route replace default via ${info.hostIp} dev eth0`, 'check');
     if (route.exitCode !== 0) {
       throw new Error('Route failed: ' + route.output);
     }
