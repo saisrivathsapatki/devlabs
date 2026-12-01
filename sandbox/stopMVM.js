@@ -44,6 +44,7 @@ async function stopMVM(room) {
   // found or not: clean the room for the next guest
   fs.rmSync(info.socket, { force: true });   // door file (a crashed room leaves a leftover)
   fs.rmSync(info.disk, { force: true });     // this room's disk copy rN.ext4 (NEVER the master)
+  fs.rmSync(info.ready, { force: true });    // ready file (no room = no READY time)
 
   return { stopped: info.room, wasRunning: pid !== null };
 }

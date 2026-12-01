@@ -17,6 +17,7 @@ function roomInfo(n) {
   return {
     room: `r${n}`,
     socket: `/tmp/fc-r${n}.socket`,          // door file (the label lives in the name)
+    ready: `/tmp/fc-r${n}.ready`,            // ready file: made at READY, its time = moment B
     disk: `${FC_DIR}/r${n}.ext4`,            // this room's own disk copy
     log: `${FC_DIR}/room-r${n}.log`,         // this room's screen (serial console)
     tap: `tap${n - 1}`,                      // this room's cable (made by setup.sh, not here)
@@ -94,4 +95,9 @@ function releaseRoom(n) {
   reserved.delete(n);
 }
 
-module.exports = { MAX_ROOMS, MASTER_DISK, roomInfo, parseRoom, findRoomPid, pickFreeRoom, releaseRoom };
+// Is a /start working on this number right now? (used by /sync: never touch a room being made)
+function isReserved(n) {
+  return reserved.has(n);
+}
+
+module.exports = { MAX_ROOMS, MASTER_DISK, roomInfo, parseRoom, findRoomPid, pickFreeRoom, releaseRoom, isReserved };

@@ -1,7 +1,7 @@
 // Sandbox service: the ROOM MAKER (a cook). Phase 5.5: makes room number N.
 //   0 room N must not run + delete leftovers   1 copy the master disk -> rN.ext4
 //   2 start Firecracker (door file fc-rN)      3 the 4 orders (kernel, rN.ext4, tap(N-1) + MAC, START)
-//   4 knock via SSH until the room answers     5 route inside the room
+//   4 knock via SSH until the room answers     5 route inside the room + write the ready file
 // Building setup (tap0..tap3, forwarding, NAT) must already be done: setup.sh, once per the host VM boot.
 // Who picks N? The check-in desk (pickFreeRoom in rooms.js), called by server.js / start.js.
 
@@ -69,6 +69,7 @@ function cleanUp(fc, info) {
   }
   fs.rmSync(info.socket, { force: true });
   fs.rmSync(info.disk, { force: true });
+  fs.rmSync(info.ready, { force: true });
 }
 
 async function startMVM(n) {
@@ -81,6 +82,7 @@ async function startMVM(n) {
     throw err;
   }
   fs.rmSync(info.socket, { force: true });   // leftover door file of a crashed room
+  fs.rmSync(info.ready, { force: true });    // leftover ready file (its time would be wrong)
 
   let fc = null;
   let gaveUp = false;   // true after the timeout fired: the steps below must stop, not go on
@@ -153,6 +155,11 @@ async function startMVM(n) {
     if (route.exitCode !== 0) {
       throw new Error('Route failed: ' + route.output);
     }
+
+    // READY. Write the ready file: an empty file on the host VM's disk. Linux saves its time
+    // (mtime) by itself = moment B. It survives a server.js restart, so /sync can read it later.
+    stillWanted();
+    fs.writeFileSync(info.ready, '');
 
     return { room: info.room, knocks };   // the pid stays on the host VM (stopMVM finds it live with pgrep)
   }
